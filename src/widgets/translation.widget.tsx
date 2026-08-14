@@ -1,8 +1,8 @@
 import clsx from "clsx";
 import { MainInput } from "components/MainInput";
 import { useFullSize } from "hooks/useFullSize";
-import { solNative } from "lib/SolNative";
 import { languages } from "lib/languages";
+import { solNative } from "lib/SolNative";
 import { observer } from "mobx-react-lite";
 import { type FC, useEffect } from "react";
 import { type StyleProp, Text, View, type ViewStyle } from "react-native";

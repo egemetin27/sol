@@ -46,36 +46,99 @@ function extractWordSegments(text: string): string[] {
 	return words;
 }
 
-// Fast fuzzy subsequence match capped to 2,000 characters for instant typing
-function fuzzyMatch(
-	text: string,
-	query: string,
-): { matches: boolean; score: number } {
-	let tIdx = 0;
-	let qIdx = 0;
-	let score = 0;
-	let consecutive = 0;
-	const tLen = Math.min(text.length, 2000);
-	const qLen = query.length;
+function levenshtein(a: string, b: string): number {
+	if (a === b) return 0;
+	if (!a.length) return b.length;
+	if (!b.length) return a.length;
 
-	while (tIdx < tLen && qIdx < qLen) {
-		const tChar = text[tIdx];
-		const qChar = query[qIdx];
+	const aLen = a.length;
+	const bLen = b.length;
+	const prevRow: number[] = new Array(bLen + 1);
+	const currRow: number[] = new Array(bLen + 1);
 
-		if (tChar === qChar) {
-			qIdx++;
-			score += 10 + consecutive * 5;
-			consecutive++;
-		} else {
-			consecutive = 0;
-		}
-		tIdx++;
+	for (let j = 0; j <= bLen; j++) {
+		prevRow[j] = j;
 	}
 
-	return {
-		matches: qIdx === qLen,
-		score,
-	};
+	for (let i = 1; i <= aLen; i++) {
+		currRow[0] = i;
+		const aChar = a[i - 1];
+		for (let j = 1; j <= bLen; j++) {
+			const cost = aChar === b[j - 1] ? 0 : 1;
+			currRow[j] = Math.min(
+				prevRow[j] + 1, // deletion
+				currRow[j - 1] + 1, // insertion
+				prevRow[j - 1] + cost, // substitution
+			);
+		}
+		for (let j = 0; j <= bLen; j++) {
+			prevRow[j] = currRow[j];
+		}
+	}
+	return prevRow[bLen];
+}
+
+function isWordTypoMatch(queryToken: string, word: string): boolean {
+	const qLen = queryToken.length;
+	if (qLen < 3) return false;
+
+	const maxDist = qLen <= 5 ? 1 : 2;
+
+	// 1. Direct word comparison if similar length
+	if (Math.abs(word.length - qLen) <= maxDist) {
+		if (levenshtein(queryToken, word) <= maxDist) {
+			return true;
+		}
+	}
+
+	// 2. Word prefix typo comparison (e.g. "bond" vs "bindkey".slice(0, 4) -> "bind")
+	if (word.length >= qLen) {
+		const prefix = word.slice(0, qLen);
+		if (levenshtein(queryToken, prefix) <= maxDist) {
+			return true;
+		}
+		if (word.length >= qLen + 1) {
+			const prefixPlus = word.slice(0, qLen + 1);
+			if (levenshtein(queryToken, prefixPlus) <= maxDist) {
+				return true;
+			}
+		}
+		if (qLen > 3) {
+			const prefixMinus = word.slice(0, qLen - 1);
+			if (levenshtein(queryToken, prefixMinus) <= maxDist) {
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
+function isAcronymMatch(query: string, wordSegments: string[]): boolean {
+	if (query.length < 2 || wordSegments.length < query.length) return false;
+	const initials = wordSegments.map((w) => w[0]).join("");
+	return initials.includes(query);
+}
+
+function isTightIntraWordFuzzy(query: string, word: string): boolean {
+	if (query.length < 3 || word.length < query.length) return false;
+	let qIdx = 0;
+	let firstMatch = -1;
+	let lastMatch = -1;
+
+	for (let wIdx = 0; wIdx < word.length && qIdx < query.length; wIdx++) {
+		if (word[wIdx] === query[qIdx]) {
+			if (firstMatch === -1) firstMatch = wIdx;
+			lastMatch = wIdx;
+			qIdx++;
+		}
+	}
+
+	if (qIdx === query.length) {
+		const span = lastMatch - firstMatch + 1;
+		return span <= query.length + 3;
+	}
+	return false;
 }
 
 function matchItem(
@@ -106,23 +169,38 @@ function matchItem(
 		return { matched: true, tier: 2, score: 800 };
 	}
 
-	// Tier 3.0: Full query exact continuous substring
+	// Tier 3: Full query exact continuous substring
 	if (text.includes(q)) {
-		return { matched: true, tier: 3.0, score: 700 };
+		return { matched: true, tier: 3, score: 700 };
 	}
 
-	// Tier 3.5: All individual query tokens are substrings (AND condition)
+	// Tier 4: All individual query tokens are substrings (AND condition)
 	const allTokensAreSubstrings = queryTokens.every((token) =>
 		text.includes(token),
 	);
 	if (allTokensAreSubstrings) {
-		return { matched: true, tier: 3.5, score: 600 };
+		return { matched: true, tier: 4, score: 600 };
 	}
 
-	// Tier 4: Fuzzy subsequence fallback
-	const fuzzy = fuzzyMatch(text, q);
-	if (fuzzy.matches) {
-		return { matched: true, tier: 4, score: fuzzy.score };
+	// Tier 5: Acronym match across word segments (e.g. "gco" -> "git checkout")
+	if (isAcronymMatch(q, wordSegments)) {
+		return { matched: true, tier: 5, score: 500 };
+	}
+
+	// Tier 6: Typo / Levenshtein match across word segments (e.g. "bond" -> "bindkey")
+	const allTokensMatchTypo = queryTokens.every((token) =>
+		wordSegments.some((word) => isWordTypoMatch(token, word)),
+	);
+	if (allTokensMatchTypo) {
+		return { matched: true, tier: 6, score: 400 };
+	}
+
+	// Tier 7: Tight intra-word fuzzy match (e.g. "xcd" -> "xcode")
+	const allTokensMatchIntraWord = queryTokens.every((token) =>
+		wordSegments.some((word) => isTightIntraWordFuzzy(token, word)),
+	);
+	if (allTokensMatchIntraWord) {
+		return { matched: true, tier: 7, score: 300 };
 	}
 
 	return { matched: false, tier: 99, score: 0 };

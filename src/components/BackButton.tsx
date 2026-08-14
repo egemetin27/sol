@@ -1,16 +1,16 @@
+import { Assets } from "assets";
 import clsx from "clsx";
 import { useBoolean } from "hooks";
+import { observer } from "mobx-react-lite";
 import React, { type FC } from "react";
 import {
 	Image,
 	TouchableOpacity,
 	type TouchableOpacityProps,
-	View,
 	useColorScheme,
+	View,
 } from "react-native";
-import { observer } from "mobx-react-lite";
 import { useStore } from "store";
-import { Assets } from "assets";
 
 type Props = {} & TouchableOpacityProps;
 
@@ -23,7 +23,7 @@ export const BackButton: FC<Props> = observer((props) => {
 			onMouseEnter={hoverOn}
 			onMouseLeave={hoverOff}
 			{...props}
-			// @ts-ignore
+			// @ts-expect-error
 			enableFocusRing={false}
 		>
 			<View

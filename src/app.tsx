@@ -13,6 +13,7 @@ const userTheme = vars({
 	"--color-accent": `${accentRgb?.r}, ${accentRgb?.g}, ${accentRgb?.b}`,
 });
 
+LogBox.ignoreAllLogs(true);
 LogBox.ignoreLogs(["Sending ", "[legend-list]"]);
 
 remapProps(LegendList, {

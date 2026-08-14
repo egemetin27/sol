@@ -35,7 +35,7 @@ export const Input: FC<Props> = ({
 
 	return (
 		<View
-			//@ts-ignore
+			//@ts-expect-error
 			onMouseEnter={hoverOn}
 			onMouseLeave={hoverOff}
 			style={style}
@@ -47,7 +47,7 @@ export const Input: FC<Props> = ({
 			})}
 		>
 			<TextInput
-				// @ts-ignore
+				// @ts-expect-error
 				enableFocusRing={false}
 				ref={inputRef}
 				onFocus={focusOn}

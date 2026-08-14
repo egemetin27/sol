@@ -1,7 +1,7 @@
-import { makeAutoObservable, runInAction } from "mobx";
 import { solNative } from "lib/SolNative";
-import { ItemType } from "./ui.store";
+import { makeAutoObservable, runInAction } from "mobx";
 import type { IRootStore } from "store";
+import { ItemType } from "./ui.store";
 
 const getScriptsPath = () =>
 	`/Users/${solNative.userName()}/.config/sol/scripts`;

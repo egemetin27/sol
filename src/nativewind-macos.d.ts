@@ -16,4 +16,3 @@ declare module "@legendapp/list" {
 		contentContainerClassName?: string;
 	}
 }
-

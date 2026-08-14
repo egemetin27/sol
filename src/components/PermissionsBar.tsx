@@ -12,17 +12,6 @@ export const PermissionsBar: FC = observer(() => {
 		return null;
 	}
 
-	if (store.ui.calendarAuthorizationStatus === "notDetermined") {
-		return (
-			<View className="subBg flex-row items-center justify-end gap-1 py-2 px-4">
-				<Text className={"text-xs darker-text mr-1"}>
-					Grant calendar access
-				</Text>
-				<Key symbol={"⏎"} />
-			</View>
-		);
-	}
-
 	if (!store.ui.isAccessibilityTrusted) {
 		return (
 			<View className="subBg flex-row items-center justify-end gap-1 py-2 px-4">

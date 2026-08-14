@@ -1,19 +1,19 @@
 import { Assets } from "assets";
 import clsx from "clsx";
 import { useBoolean } from "hooks";
+import MiniSearch from "minisearch";
+import { useMemo, useState } from "react";
 import {
 	Image,
 	ScrollView,
 	Text,
+	TextInput,
 	TouchableOpacity,
 	useColorScheme,
 	View,
 	type ViewStyle,
-	TextInput,
 } from "react-native";
 import { SelectableButton } from "./SelectableButton";
-import { useState, useMemo } from "react";
-import MiniSearch from "minisearch";
 
 interface Props<T> {
 	value: T;

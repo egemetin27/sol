@@ -4,17 +4,17 @@ import {
 	type ClipboardStore,
 	createClipboardStore,
 } from "stores/clipboard.store";
+import { createEmojiStore, type EmojiStore } from "stores/emoji.store";
 import {
 	createKeystrokeStore,
 	type KeystrokeStore,
 } from "stores/keystroke.store";
-import { createUIStore, type UIStore } from "./stores/ui.store";
 import {
-	type ProcessesStore,
 	createProcessesStore,
+	type ProcessesStore,
 } from "stores/processes.store";
-import { type EmojiStore, createEmojiStore } from "stores/emoji.store";
-import { type ScriptsStore, createScriptsStore } from "stores/scripts.store";
+import { createScriptsStore, type ScriptsStore } from "stores/scripts.store";
+import { createUIStore, type UIStore } from "./stores/ui.store";
 
 export interface IRootStore {
 	ui: UIStore;
