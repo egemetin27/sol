@@ -32,6 +32,7 @@ export const createKeystrokeStore = (root: IRootStore) => {
 		commandPressed: false,
 		shiftPressed: false,
 		controlPressed: false,
+		isPasting: false,
 
 		simulateEnter: () => {
 			store.keyDown({ keyCode: 36, meta: false, shift: false });
@@ -164,11 +165,19 @@ export const createKeystrokeStore = (root: IRootStore) => {
 							const entry =
 								root.clipboard.clipboardItems[root.ui.selectedIndex];
 
-							const originalIndex = root.clipboard.clipboardItems.findIndex(
-								(e) => entry === e,
-							);
+							if (!entry) {
+								return;
+							}
 
-							root.clipboard.popToTop(originalIndex);
+							if (store.isPasting) {
+								return;
+							}
+							store.isPasting = true;
+							setTimeout(() => {
+								store.isPasting = false;
+							}, 500);
+
+							root.clipboard.popToTop(entry);
 
 							if (entry) {
 								if (meta) {

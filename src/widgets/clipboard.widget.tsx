@@ -56,7 +56,9 @@ const RenderItem = observer(
 		const isActive = index === selectedIndex;
 		return (
 			<TouchableOpacity
+				disabled={store.keystroke.isPasting}
 				onPress={() => {
+					if (store.keystroke.isPasting) return;
 					store.ui.setSelectedIndex(index);
 					store.keystroke.simulateEnter();
 				}}

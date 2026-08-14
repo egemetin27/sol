@@ -1,5 +1,6 @@
 import {useState} from 'react'
 import {Image, View} from 'react-native'
+import {URL} from 'react-native-url-polyfill'
 
 const Favicon = ({
   url,
@@ -16,8 +17,8 @@ const Favicon = ({
   const [secondFail, failedSecond] = useState(false)
   const parsedUrl = new URL(url)
 
-  const faviconUrl = `https://www.google.com/s2/favicons?domain=${parsedUrl.host}&sz=64`
-  const fallbackUrl = `https://${parsedUrl.host}/favicon.ico` // Local asset or remote placeholder
+  const faviconUrl = `https://www.google.com/s2/favicons?domain=${parsedUrl.hostname}&sz=64`
+  const fallbackUrl = `https://${parsedUrl.hostname}/favicon.ico` // Local asset or remote placeholder
 
   if (secondFail) {
     return (
