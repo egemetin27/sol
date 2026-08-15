@@ -85,4 +85,13 @@ class SolEmitter {
   func onStatusBarItemClick() {
     dispatch(name: "onStatusBarItemClick", body: [])
   }
+
+  func rightClick(x: CGFloat, y: CGFloat) {
+    dispatch(
+      name: "onRightClick",
+      body: [
+        "x": Double(x),
+        "y": Double(y),
+      ])
+  }
 }

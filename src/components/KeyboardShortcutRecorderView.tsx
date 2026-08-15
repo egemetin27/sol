@@ -1,6 +1,6 @@
-import { requireNativeComponent } from "react-native";
-import type { FC } from "react";
 import { cssInterop } from "nativewind";
+import type { FC } from "react";
+import { requireNativeComponent } from "react-native";
 
 type Props = {
 	onShortcutChange: (e: any) => void;

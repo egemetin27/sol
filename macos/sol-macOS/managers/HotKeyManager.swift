@@ -160,6 +160,15 @@ final class HotKeyManager {
 
       return $0
     }
+
+    NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { event in
+      let windowHeight = event.window?.frame.height ?? 500
+      let y = windowHeight - event.locationInWindow.y
+      let x = event.locationInWindow.x
+
+      SolEmitter.sharedInstance.rightClick(x: x, y: y)
+      return event
+    }
   }
 
   deinit {

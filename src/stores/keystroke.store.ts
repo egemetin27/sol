@@ -33,6 +33,7 @@ export const createKeystrokeStore = (root: IRootStore) => {
 		commandPressed: false,
 		shiftPressed: false,
 		controlPressed: false,
+		isPasting: false,
 
 		simulateEnter: () => {
 			store.keyDown({ keyCode: 36, meta: false, shift: false });
@@ -76,9 +77,25 @@ export const createKeystrokeStore = (root: IRootStore) => {
 					}
 
 					if (root.ui.focusedWidget === Widget.CLIPBOARD) {
-						if (shift) {
+						if (shift || meta) {
 							root.clipboard.deleteItem(root.ui.selectedIndex);
 						}
+						return;
+					}
+					break;
+				}
+				// "c" key
+				case 8: {
+					if (meta && root.ui.focusedWidget === Widget.CLIPBOARD) {
+						root.clipboard.copyToClipboard(root.ui.selectedIndex);
+						return;
+					}
+					break;
+				}
+				// "v" key
+				case 9: {
+					if (meta && root.ui.focusedWidget === Widget.CLIPBOARD) {
+						root.clipboard.pasteItem(root.ui.selectedIndex);
 						return;
 					}
 					break;
@@ -165,11 +182,19 @@ export const createKeystrokeStore = (root: IRootStore) => {
 							const entry =
 								root.clipboard.clipboardItems[root.ui.selectedIndex];
 
-							const originalIndex = root.clipboard.clipboardItems.findIndex(
-								(e) => entry === e,
-							);
+							if (!entry) {
+								return;
+							}
 
-							root.clipboard.popToTop(originalIndex);
+							if (store.isPasting) {
+								return;
+							}
+							store.isPasting = true;
+							setTimeout(() => {
+								store.isPasting = false;
+							}, 500);
+
+							root.clipboard.popToTop(entry);
 
 							if (entry) {
 								if (meta) {
@@ -259,22 +284,6 @@ export const createKeystrokeStore = (root: IRootStore) => {
 						}
 
 						case Widget.SEARCH: {
-							if (
-								!root.ui.query &&
-								root.ui.calendarAuthorizationStatus === "notDetermined"
-							) {
-								solNative
-									.requestCalendarAccess()
-									.then(() => {
-										root.ui.getCalendarAccess();
-									})
-									.catch((e) => {
-										root.ui.getCalendarAccess();
-									});
-								solNative.hideWindow();
-								return;
-							}
-
 							if (!root.ui.query && !root.ui.isAccessibilityTrusted) {
 								solNative.requestAccessibilityAccess();
 								solNative.hideWindow();

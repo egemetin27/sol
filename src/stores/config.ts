@@ -116,3 +116,29 @@ export function readJsonRuntimeState(): Record<string, any> | null {
 export function writeJsonRuntimeState(data: Record<string, any>): boolean {
 	return writeJsonFile(getRuntimeStatePath(), "state.json", data);
 }
+
+export function getClipboardHistoryPath(): string {
+	return `${CONFIG_DIRECTORY_PATH}/clipboard_history.json`;
+}
+
+export function readClipboardHistory(): any[] | null {
+	try {
+		const raw = solNative.readFile(getClipboardHistoryPath());
+		if (raw == null) return null;
+		const parsed = JSON.parse(raw);
+		return Array.isArray(parsed) ? parsed : null;
+	} catch (e) {
+		console.error("Failed to read clipboard_history.json:", e);
+		return null;
+	}
+}
+
+export function writeClipboardHistory(items: any[]): boolean {
+	try {
+		const json = JSON.stringify(items, null, 2);
+		return solNative.writeFile(getClipboardHistoryPath(), json);
+	} catch (e) {
+		console.error("Failed to write clipboard_history.json:", e);
+		return false;
+	}
+}

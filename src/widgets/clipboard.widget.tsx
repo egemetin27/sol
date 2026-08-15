@@ -4,14 +4,17 @@ import { FileIcon } from "components/FileIcon";
 import { Key } from "components/Key";
 import { LoadingBar } from "components/LoadingBar";
 import { MainInput } from "components/MainInput";
+import { solNative } from "lib/SolNative";
 import { observer } from "mobx-react-lite";
-import { type FC, useEffect, useRef } from "react";
+import { type FC, useEffect, useRef, useState } from "react";
 import {
 	Image,
+	Linking,
 	ScrollView,
 	StyleSheet,
 	Text,
 	TouchableOpacity,
+	TouchableWithoutFeedback,
 	View,
 	type ViewStyle,
 } from "react-native";
@@ -45,21 +48,43 @@ function isImageUrl(url: string | null | undefined) {
 	);
 }
 
+function isHttpUrl(text: string | null | undefined): boolean {
+	if (!text) return false;
+	const trimmed = text.trim();
+	return /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(trimmed);
+}
+
 function toFileUri(path: string) {
 	return encodeURI(`file://${path}`);
 }
 
 const RenderItem = observer(
-	({ item, index }: { item: PasteItem; index: number }) => {
+	({
+		item,
+		index,
+	}: {
+		item: PasteItem;
+		index: number;
+	}) => {
 		const store = useStore();
 		const selectedIndex = store.ui.selectedIndex;
 		const isActive = index === selectedIndex;
+
+		const handlePress = () => {
+			if (store.keystroke.isPasting) return;
+			if (isActive) {
+				// If row is already selected, clicking it again pastes it immediately
+				store.clipboard.pasteItem(item);
+			} else {
+				// If row is not selected, clicking it selects it so full content can be viewed
+				store.ui.setSelectedIndex(index);
+			}
+		};
+
 		return (
 			<TouchableOpacity
-				onPress={() => {
-					store.ui.setSelectedIndex(index);
-					store.keystroke.simulateEnter();
-				}}
+				disabled={store.keystroke.isPasting}
+				onPress={handlePress}
 				className={clsx("items-center flex-row rounded gap-2 p-2", {
 					"bg-accent": isActive,
 					"opacity-80": !isActive,
@@ -100,6 +125,14 @@ export const ClipboardWidget: FC<Props> = observer(() => {
 	const data = store.clipboard.clipboardItems;
 	const selectedIndex = store.ui.selectedIndex;
 	const listRef = useRef<LegendListRef | null>(null);
+	const scrollOffsetRef = useRef<number>(0);
+
+	const [contextMenu, setContextMenu] = useState<{
+		x: number;
+		y: number;
+		item: PasteItem;
+		index: number;
+	} | null>(null);
 
 	useEffect(() => {
 		if (data.length > 0 && selectedIndex < data.length) {
@@ -110,8 +143,63 @@ export const ClipboardWidget: FC<Props> = observer(() => {
 		}
 	}, [selectedIndex, data.length, store.ui.selectedIndex]);
 
+	const contextMenuRef = useRef<typeof contextMenu>(null);
+	contextMenuRef.current = contextMenu;
+
+	useEffect(() => {
+		const hideSub = solNative.addListener("onHide", () => {
+			setContextMenu(null);
+		});
+
+		const keyDownSub = solNative.addListener(
+			"keyDown",
+			(event: { keyCode: number }) => {
+				if (event.keyCode === 53 && contextMenuRef.current) {
+					setContextMenu(null);
+				}
+			},
+		);
+
+		const rightClickSub = solNative.addListener(
+			"onRightClick",
+			(event: { x: number; y: number }) => {
+				const { x, y } = event;
+				const menuX = Math.max(10, Math.min(x, 420));
+				const menuY = Math.max(10, Math.min(y, 340));
+
+				let targetIndex = store.ui.selectedIndex;
+				// In Sol window:
+				// Left pane width is 256px (w-64).
+				// Top search input is ~50px high.
+				// Each item in LegendList has item height ~36px, with 6px vertical padding.
+				if (x <= 260 && y >= 45) {
+					const relativeY = y - 52 + scrollOffsetRef.current;
+					const ITEM_HEIGHT = 36;
+					const calculatedIndex = Math.floor(relativeY / ITEM_HEIGHT);
+					targetIndex = Math.max(0, Math.min(data.length - 1, calculatedIndex));
+					store.ui.setSelectedIndex(targetIndex);
+				}
+
+				if (data[targetIndex]) {
+					setContextMenu({
+						x: menuX,
+						y: menuY,
+						item: data[targetIndex],
+						index: targetIndex,
+					});
+				}
+			},
+		);
+
+		return () => {
+			hideSub.remove();
+			keyDownSub.remove();
+			rightClickSub.remove();
+		};
+	}, [data, store.ui]);
+
 	return (
-		<View className="flex-1">
+		<View className="flex-1 relative">
 			<View className="flex-row px-3">
 				<MainInput placeholder="Search Pasteboard..." showBackButton />
 			</View>
@@ -125,12 +213,21 @@ export const ClipboardWidget: FC<Props> = observer(() => {
 						contentContainerStyle={STYLES.contentContainer}
 						ref={listRef}
 						recycleItems
+						onScroll={(e) => {
+							scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+						}}
+						scrollEventThrottle={16}
 						ListEmptyComponent={
 							<View className="flex-1 justify-center items-center">
 								<Text className="darker-text">[ ]</Text>
 							</View>
 						}
-						renderItem={RenderItem}
+						renderItem={({ item, index }) => (
+							<RenderItem
+								item={item}
+								index={index}
+							/>
+						)}
 					/>
 				</View>
 				<View className="flex-1 px-3 py-2">
@@ -174,15 +271,122 @@ export const ClipboardWidget: FC<Props> = observer(() => {
 					)}
 				</View>
 			</View>
+
 			{/* Shortcut bar at the bottom */}
 			<View className="py-2 px-4 flex-row items-center justify-end gap-1 subBg border-t border-color">
-				<Text className="text-xs darker-text mr-1">Delete Item</Text>
+				<Text className="text-xs darker-text mr-1">Copy</Text>
+				<Key symbol={"⌘"} />
+				<Key symbol={"C"} />
+				<View className="mx-2" />
+				<Text className="text-xs darker-text mr-1">Delete</Text>
 				<Key symbol={"⇧"} />
 				<Key symbol={"⌫"} />
 				<View className="mx-2" />
 				<Text className={"text-xs mr-1"}>Paste</Text>
 				<Key symbol={"⏎"} primary />
 			</View>
+
+			{/* Right-click Context Menu Overlay */}
+			{contextMenu && (
+				<TouchableWithoutFeedback onPress={() => setContextMenu(null)}>
+					<View className="absolute top-0 bottom-0 left-0 right-0 z-50">
+						<TouchableWithoutFeedback onPress={(e) => e.stopPropagation?.()}>
+							<View
+								style={{
+									position: "absolute",
+									left: contextMenu.x,
+									top: contextMenu.y,
+									minWidth: 200,
+									shadowColor: "#000",
+									shadowOffset: { width: 0, height: 8 },
+									shadowOpacity: 0.35,
+									shadowRadius: 16,
+									elevation: 10,
+								}}
+								className="bg-neutral-100 dark:bg-[#252528] rounded-xl border border-neutral-300 dark:border-neutral-700 p-1.5 gap-1"
+							>
+								{/* 1. Paste to Frontmost App */}
+								<TouchableOpacity
+									onPress={() => {
+										const item = contextMenu.item;
+										setContextMenu(null);
+										store.clipboard.pasteItem(item);
+									}}
+									className="flex-row items-center justify-between px-2.5 py-1.5 rounded-md active:bg-accent"
+								>
+									<Text className="text-xs font-medium text-neutral-800 dark:text-neutral-200">
+										Paste to Active App
+									</Text>
+									<View className="flex-row items-center gap-0.5">
+										<Key symbol="⏎" primary />
+									</View>
+								</TouchableOpacity>
+
+								{/* 2. Copy to Clipboard */}
+								<TouchableOpacity
+									onPress={() => {
+										const item = contextMenu.item;
+										setContextMenu(null);
+										store.clipboard.copyToClipboard(item);
+									}}
+									className="flex-row items-center justify-between px-2.5 py-1.5 rounded-md active:bg-accent"
+								>
+									<Text className="text-xs font-medium text-neutral-800 dark:text-neutral-200">
+										Copy to Clipboard
+									</Text>
+									<View className="flex-row items-center gap-0.5">
+										<Key symbol="⌘" />
+										<Key symbol="C" />
+									</View>
+								</TouchableOpacity>
+
+								{/* 3. Open in Browser (if URL) */}
+								{isHttpUrl(contextMenu.item.text) && (
+									<TouchableOpacity
+										onPress={() => {
+											const text = contextMenu.item.text;
+											setContextMenu(null);
+											try {
+												Linking.openURL(text.trim());
+												solNative.hideWindow();
+											} catch (_e) {}
+										}}
+										className="flex-row items-center justify-between px-2.5 py-1.5 rounded-md active:bg-accent"
+									>
+										<Text className="text-xs font-medium text-neutral-800 dark:text-neutral-200">
+											Open in Browser
+										</Text>
+										<View className="flex-row items-center gap-0.5">
+											<Key symbol="⌘" />
+											<Key symbol="O" />
+										</View>
+									</TouchableOpacity>
+								)}
+
+								<View className="h-[1px] bg-neutral-200 dark:bg-neutral-700 my-0.5" />
+
+								{/* 4. Delete Item */}
+								<TouchableOpacity
+									onPress={() => {
+										const item = contextMenu.item;
+										setContextMenu(null);
+										store.clipboard.deleteItem(item);
+									}}
+									className="flex-row items-center justify-between px-2.5 py-1.5 rounded-md active:bg-red-500/20"
+								>
+									<Text className="text-xs font-medium text-red-500">
+										Delete from History
+									</Text>
+									<View className="flex-row items-center gap-0.5">
+										<Key symbol="⇧" />
+										<Key symbol="⌫" />
+									</View>
+								</TouchableOpacity>
+							</View>
+						</TouchableWithoutFeedback>
+					</View>
+				</TouchableWithoutFeedback>
+			)}
 		</View>
 	);
 });
