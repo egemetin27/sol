@@ -76,9 +76,25 @@ export const createKeystrokeStore = (root: IRootStore) => {
 					}
 
 					if (root.ui.focusedWidget === Widget.CLIPBOARD) {
-						if (shift) {
+						if (shift || meta) {
 							root.clipboard.deleteItem(root.ui.selectedIndex);
 						}
+						return;
+					}
+					break;
+				}
+				// "c" key
+				case 8: {
+					if (meta && root.ui.focusedWidget === Widget.CLIPBOARD) {
+						root.clipboard.copyToClipboard(root.ui.selectedIndex);
+						return;
+					}
+					break;
+				}
+				// "v" key
+				case 9: {
+					if (meta && root.ui.focusedWidget === Widget.CLIPBOARD) {
+						root.clipboard.pasteItem(root.ui.selectedIndex);
 						return;
 					}
 					break;

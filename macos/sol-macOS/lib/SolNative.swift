@@ -58,6 +58,7 @@ class SolNative: RCTEventEmitter {
       "onStatusBarItemClick",
       "hotkey",
       "applicationsChanged",
+      "onRightClick",
     ]
   }
 

@@ -1,7 +1,7 @@
 import { captureException } from "@sentry/react-native";
 import { solNative } from "lib/SolNative";
 import { autorun, makeAutoObservable, runInAction } from "mobx";
-import type { EmitterSubscription } from "react-native";
+import { Clipboard, type EmitterSubscription } from "react-native";
 import type { IRootStore } from "store";
 import { readClipboardHistory, writeClipboardHistory } from "./config";
 import { readPersistedStore, writePersistedStore } from "./persisted-config";
@@ -206,6 +206,20 @@ function matchItem(
 	return { matched: false, tier: 99, score: 0 };
 }
 
+export function isImageClipboardPath(path: string | null | undefined): boolean {
+	if (!path) {
+		return false;
+	}
+	const lower = path.toLowerCase();
+	return (
+		lower.endsWith(".png") ||
+		lower.endsWith(".jpg") ||
+		lower.endsWith(".jpeg") ||
+		lower.endsWith(".tif") ||
+		lower.endsWith(".tiff")
+	);
+}
+
 function isManagedPasteboardImagePath(path: string | null | undefined) {
 	return !!path && path.startsWith(`${MANAGED_PASTEBOARD_IMAGES_PATH}/`);
 }
@@ -255,10 +269,86 @@ export const createClipboardStore = (root: IRootStore) => {
 		items: [] as PasteItem[],
 		saveHistory: false,
 
-		deleteItem: (index: number) => {
+		deleteItem: (itemOrIndex: PasteItem | number) => {
+			let index = -1;
+			if (typeof itemOrIndex === "object" && itemOrIndex !== null) {
+				index = store.items.findIndex(
+					(t) => t.id === itemOrIndex.id || t.text === itemOrIndex.text,
+				);
+			} else if (typeof itemOrIndex === "number") {
+				const filteredItem = store.clipboardItems[itemOrIndex];
+				if (filteredItem) {
+					index = store.items.findIndex(
+						(t) =>
+							t.id === filteredItem.id ||
+							(t.text && t.text === filteredItem.text),
+					);
+				} else {
+					index = itemOrIndex;
+				}
+			}
+
 			if (index >= 0 && index < store.items.length) {
 				removeManagedImageFile(store.items[index]);
 				store.items.splice(index, 1);
+				if (
+					root.ui.selectedIndex >= store.clipboardItems.length &&
+					store.clipboardItems.length > 0
+				) {
+					root.ui.setSelectedIndex(store.clipboardItems.length - 1);
+				}
+			}
+		},
+
+		copyToClipboard: (itemOrIndex?: PasteItem | number) => {
+			let item: PasteItem | undefined;
+			if (typeof itemOrIndex === "object" && itemOrIndex !== null) {
+				item = itemOrIndex;
+			} else if (typeof itemOrIndex === "number") {
+				item = store.clipboardItems[itemOrIndex] ?? store.items[itemOrIndex];
+			} else {
+				item = store.clipboardItems[root.ui.selectedIndex];
+			}
+
+			if (!item) {
+				return;
+			}
+
+			if (item.text) {
+				Clipboard.setString(item.text);
+			}
+			store.popToTop(item);
+			solNative.showToast("Copied to clipboard", "success", 2);
+			solNative.hideWindow();
+		},
+
+		pasteItem: (itemOrIndex?: PasteItem | number) => {
+			let item: PasteItem | undefined;
+			if (typeof itemOrIndex === "object" && itemOrIndex !== null) {
+				item = itemOrIndex;
+			} else if (typeof itemOrIndex === "number") {
+				item = store.clipboardItems[itemOrIndex] ?? store.items[itemOrIndex];
+			} else {
+				item = store.clipboardItems[root.ui.selectedIndex];
+			}
+
+			if (!item) {
+				return;
+			}
+
+			if (root.keystroke.isPasting) {
+				return;
+			}
+			root.keystroke.isPasting = true;
+			setTimeout(() => {
+				root.keystroke.isPasting = false;
+			}, 500);
+
+			store.popToTop(item);
+			if (isImageClipboardPath(item.url)) {
+				solNative.pasteImageToFrontmostApp(item.url as string);
+			} else if (item.text) {
+				solNative.pasteToFrontmostApp(item.text);
 			}
 		},
 
