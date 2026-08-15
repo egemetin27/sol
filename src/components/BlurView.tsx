@@ -1,7 +1,6 @@
-import { requireNativeComponent, type ViewStyle } from "react-native";
-
 import { cssInterop } from "nativewind";
 import type { FC } from "react";
+import { requireNativeComponent, type ViewStyle } from "react-native";
 
 type BlurViewProps = {
 	children?: any;

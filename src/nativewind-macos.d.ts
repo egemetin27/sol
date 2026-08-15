@@ -9,3 +9,10 @@ declare module "react-native-macos" {
 		className?: string;
 	}
 }
+
+declare module "@legendapp/list" {
+	interface LooseScrollViewProps {
+		className?: string;
+		contentContainerClassName?: string;
+	}
+}

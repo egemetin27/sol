@@ -1,12 +1,12 @@
 import {
 	PORTABLE_KEYS,
+	type PortableKey,
 	RUNTIME_CONFIG_KEYS,
+	type RuntimeConfigKey,
 	readJsonConfig,
 	readJsonRuntimeState,
-	type PortableKey,
 	UI_PERSISTED_KEYS,
 	type UIPersistedKey,
-	type RuntimeConfigKey,
 	writeJsonConfig,
 	writeJsonRuntimeState,
 } from "./config";
@@ -17,7 +17,8 @@ type PersistedConfig = Record<string, any>;
 type PortableConfigState = Partial<Record<PortableKey, any>>;
 type RuntimeConfigState = Partial<Record<RuntimeConfigKey, any>>;
 type UIPersistedState = Partial<Record<UIPersistedKey, any>>;
-type RuntimeState = RuntimeConfigState & Partial<Record<PersistedStoreKey, any>>;
+type RuntimeState = RuntimeConfigState &
+	Partial<Record<PersistedStoreKey, any>>;
 
 const PERSISTED_STORE_KEYS: PersistedStoreKey[] = [
 	"calendar",
@@ -130,11 +131,12 @@ const pickUiState = (
 	return uiState;
 };
 
-export const readPersistedUIState = async (): Promise<UIPersistedState | null> => {
-	const { config, runtimeState } = getPersistedState();
-	const uiState = pickUiState(config, runtimeState);
-	return Object.keys(uiState).length > 0 ? uiState : null;
-};
+export const readPersistedUIState =
+	async (): Promise<UIPersistedState | null> => {
+		const { config, runtimeState } = getPersistedState();
+		const uiState = pickUiState(config, runtimeState);
+		return Object.keys(uiState).length > 0 ? uiState : null;
+	};
 
 export const writePersistedUIState = (data: UIPersistedState): boolean => {
 	const { config, runtimeState } = getPersistedState();
