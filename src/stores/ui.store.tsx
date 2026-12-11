@@ -1281,8 +1281,14 @@ export const createUIStore = (root: IRootStore) => {
 			solNative.updateHotkeys(defaultShortcuts);
 		},
 
-		setWindowHeight(e: LayoutChangeEvent) {
-			solNative.setWindowHeight(e.nativeEvent.layout.height);
+		setWindowHeight(
+			e: LayoutChangeEvent,
+			manualWindowSizeActive: boolean,
+		) {
+			solNative.setWindowHeight(
+				e.nativeEvent.layout.height,
+				manualWindowSizeActive,
+			);
 		},
 
 		setShowInAppBrowserBookmarks: (v: boolean) => {

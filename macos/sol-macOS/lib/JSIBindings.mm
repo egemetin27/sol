@@ -59,19 +59,10 @@ void install(jsi::Runtime &rt,
 
   auto setHeight = HOSTFN("setHeight", []) {
     int height = static_cast<int>(arguments[0].asNumber());
+    bool manualWindowSizeActive = arguments[1].getBool();
     dispatch_async(dispatch_get_main_queue(), ^{
       PanelManager *panelManager = [PanelManager shared];
-      [panelManager setHeight:height];
-    });
-
-    return {};
-  });
-
-  auto setManualWindowSizeActive = HOSTFN("setManualWindowSizeActive", []) {
-    bool active = arguments[0].getBool();
-    dispatch_async(dispatch_get_main_queue(), ^{
-      PanelManager *panelManager = [PanelManager shared];
-      [panelManager setManualWindowSizeActive:active];
+      [panelManager setHeight:height manualWindowSizeActive:manualWindowSizeActive];
     });
 
     return {};
@@ -804,8 +795,6 @@ void install(jsi::Runtime &rt,
   jsi::Object module = jsi::Object(rt);
 
   module.setProperty(rt, "setHeight", std::move(setHeight));
-  module.setProperty(
-      rt, "setManualWindowSizeActive", std::move(setManualWindowSizeActive));
   module.setProperty(
       rt, "getMainWindowResizeState", std::move(getMainWindowResizeState));
   module.setProperty(rt, "resetWindowSize", std::move(resetWindowSize));

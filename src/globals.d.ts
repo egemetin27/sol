@@ -46,8 +46,7 @@ type CalendarAuthorizationStatus =
 
 declare const global: {
 	__SolProxy: {
-		setHeight: (height: number) => void;
-		setManualWindowSizeActive: (active: boolean) => void;
+		setHeight: (height: number, manualWindowSizeActive: boolean) => void;
 		getMainWindowResizeState: () => {
 			width: number;
 			height: number;

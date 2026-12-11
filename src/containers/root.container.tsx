@@ -1,9 +1,8 @@
 import clsx from 'clsx'
 import {FullCalendar} from 'components/FullCalendar'
 import {PermissionsBar} from 'components/PermissionsBar'
-import {solNative} from 'lib/SolNative'
 import {observer} from 'mobx-react-lite'
-import {cloneElement, useLayoutEffect} from 'react'
+import {cloneElement} from 'react'
 import {Text, TouchableOpacity, View, type ViewStyle} from 'react-native'
 import {useStore} from 'store'
 import {Widget} from 'stores/ui.store'
@@ -34,10 +33,6 @@ export const RootContainer = observer(() => {
         height: manualSize.height,
       }
     : undefined
-
-  useLayoutEffect(() => {
-    solNative.setManualWindowSizeActive(usesManualWindowSize)
-  }, [usesManualWindowSize])
 
   let subWindow = (
     <View
@@ -128,7 +123,11 @@ export const RootContainer = observer(() => {
 
   return (
     <View style={manualWindowStyle}>
-      <View style={manualWindowStyle} onLayout={store.ui.setWindowHeight}>
+      <View
+        style={manualWindowStyle}
+        onLayout={event =>
+          store.ui.setWindowHeight(event, usesManualWindowSize)
+        }>
         {subWindow}
       </View>
       {store.ui.confirmDialogShown && (

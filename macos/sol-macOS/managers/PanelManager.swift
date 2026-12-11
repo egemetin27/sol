@@ -42,11 +42,9 @@ enum PreferredScreen {
       return
     }
 
-    let yOffset = screen.visibleFrame.height * 0.3
-    let windowSize = mainWindow.frame.size
-    let x = screen.visibleFrame.midX - windowSize.width / 2
-    let y = screen.visibleFrame.midY - windowSize.height + yOffset
-    mainWindow.setFrameOrigin(NSPoint(x: floor(x), y: floor(y)))
+    mainWindow.setFrameOrigin(
+      originForWindow(size: mainWindow.frame.size, on: screen)
+    )
 
     mainWindow.setIsVisible(true)
 
@@ -77,8 +75,16 @@ enum PreferredScreen {
     sendWindowSizeUpdate()
   }
 
-  @objc func setHeight(_ height: Int) {
-    guard !(hasManualSize && manualWindowSizeActive) else { return }
+  @objc func setHeight(_ height: Int, manualWindowSizeActive active: Bool) {
+    let modeChanged = manualWindowSizeActive != active
+    manualWindowSizeActive = active
+
+    if hasManualSize && active {
+      if modeChanged {
+        restoreManualSize(centerOnScreen: mainWindow.isVisible)
+      }
+      return
+    }
 
     var finalHeight = height
     if height == 0 {
@@ -93,47 +99,16 @@ enum PreferredScreen {
 
     mainWindow.minSize = NSSize(width: baseSize.width, height: 0)
 
-    let yOffset = screen.visibleFrame.height * 0.3
-    let y = screen.visibleFrame.midY - CGFloat(finalHeight) + yOffset
-
+    let origin = originForWindow(size: size, on: screen)
     let frame = NSRect(
-      x: mainWindow.frame.minX,
-      y: y,
-      width: baseSize.width,
-      height: CGFloat(finalHeight)
+      origin: origin,
+      size: size
     )
     self.mainWindow.setFrame(frame, display: true)
 
     self.rootView?.setFrameSize(size)
 
     self.rootView?.setFrameOrigin(NSPoint(x: 0, y: 0))
-  }
-
-  @objc func setManualWindowSizeActive(_ active: Bool) {
-    guard manualWindowSizeActive != active else { return }
-    manualWindowSizeActive = active
-
-    if active {
-      if hasManualSize {
-        restoreManualSize()
-      } else {
-        mainWindow.minSize = NSSize(width: baseSize.width, height: 0)
-      }
-      return
-    }
-
-    mainWindow.minSize = NSSize(width: baseSize.width, height: 0)
-    let frame = mainWindow.frame
-    guard abs(frame.width - baseSize.width) > 0.5 else { return }
-    mainWindow.setFrame(
-      NSRect(
-        x: frame.minX,
-        y: frame.minY,
-        width: baseSize.width,
-        height: frame.height
-      ),
-      display: false
-    )
   }
 
   @objc func getMainWindowResizeState() -> NSDictionary {
@@ -249,7 +224,7 @@ enum PreferredScreen {
     return usableScreens?.currentScreen ?? getScreenWithMouse() ?? NSScreen.screens.first
   }
 
-  private func restoreManualSize() {
+  private func restoreManualSize(centerOnScreen: Bool = false) {
     let defaults = UserDefaults.standard
     let hasWidth = defaults.object(forKey: windowWidthKey) != nil
     let hasHeight = defaults.object(forKey: windowHeightKey) != nil
@@ -285,11 +260,13 @@ enum PreferredScreen {
     manualWindowSizeActive = true
     manualMinimumHeight = minimumHeight
     mainWindow.minSize = NSSize(width: baseSize.width, height: minimumHeight)
+    let size = NSSize(width: width, height: height)
+    let origin = centerOnScreen
+      ? preferredScreen.map { originForWindow(size: size, on: $0) }
+        ?? mainWindow.frame.origin
+      : mainWindow.frame.origin
     mainWindow.setFrame(
-      NSRect(
-        origin: mainWindow.frame.origin,
-        size: NSSize(width: width, height: height)
-      ),
+      NSRect(origin: origin, size: size),
       display: false
     )
     defaults.set(Double(width), forKey: windowWidthKey)
@@ -308,6 +285,14 @@ enum PreferredScreen {
     defaults.removeObject(forKey: windowWidthKey)
     defaults.removeObject(forKey: windowHeightKey)
     defaults.removeObject(forKey: windowMinimumHeightKey)
+  }
+
+  private func originForWindow(size: NSSize, on screen: NSScreen) -> NSPoint {
+    let visibleFrame = screen.visibleFrame
+    let yOffset = visibleFrame.height * 0.3
+    let x = visibleFrame.midX - size.width / 2
+    let y = visibleFrame.midY - size.height + yOffset
+    return NSPoint(x: floor(x), y: floor(y))
   }
 
   private func sendWindowSizeUpdate() {
