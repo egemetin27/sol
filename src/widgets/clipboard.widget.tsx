@@ -27,6 +27,9 @@ interface Props {
 }
 
 const MAX_PREVIEW_LENGTH = 5000;
+const CLIPBOARD_LIST_WIDTH = 256;
+const LIST_CONTENT_PADDING = 6;
+const DEFAULT_ROW_HEIGHT = 40;
 
 function truncateText(text: string | undefined | null): string {
 	if (!text) return "";
@@ -62,9 +65,11 @@ const RenderItem = observer(
 	({
 		item,
 		index,
+		onRowLayout,
 	}: {
 		item: PasteItem;
 		index: number;
+		onRowLayout: (height: number) => void;
 	}) => {
 		const store = useStore();
 		const selectedIndex = store.ui.selectedIndex;
@@ -85,6 +90,9 @@ const RenderItem = observer(
 			<TouchableOpacity
 				disabled={store.keystroke.isPasting}
 				onPress={handlePress}
+				onLayout={(event) =>
+					onRowLayout(event.nativeEvent.layout.height)
+				}
 				className={clsx("items-center flex-row rounded gap-2 p-2", {
 					"bg-accent": isActive,
 					"opacity-80": !isActive,
@@ -126,6 +134,8 @@ export const ClipboardWidget: FC<Props> = observer(() => {
 	const selectedIndex = store.ui.selectedIndex;
 	const listRef = useRef<LegendListRef | null>(null);
 	const scrollOffsetRef = useRef<number>(0);
+	const listViewportRef = useRef({ top: 0, height: 0 });
+	const rowHeightRef = useRef(DEFAULT_ROW_HEIGHT);
 	const skipNextSelectionScrollRef = useRef<number | null>(null);
 	const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
 	const [contextMenuSize, setContextMenuSize] = useState({ width: 0, height: 0 });
@@ -174,24 +184,31 @@ export const ClipboardWidget: FC<Props> = observer(() => {
 				const { x, y } = event;
 
 				let targetIndex = store.ui.selectedIndex;
-				// In Sol window:
-				// Left pane width is 256px (w-64).
-				// Top search input is ~50px high.
-				// Each item in LegendList has item height ~36px, with 6px vertical padding.
-				if (x <= 260 && y >= 45) {
-					const relativeY = y - 52 + scrollOffsetRef.current;
-					const ITEM_HEIGHT = 36;
-					const calculatedIndex = Math.floor(relativeY / ITEM_HEIGHT);
-					targetIndex = Math.max(
-						0,
-						Math.min(data.length - 1, calculatedIndex),
+				const listViewport = listViewportRef.current;
+				if (
+					x >= 0 &&
+					x <= CLIPBOARD_LIST_WIDTH &&
+					y >= listViewport.top &&
+					y <= listViewport.top + listViewport.height
+				) {
+					const relativeY =
+						y -
+						listViewport.top +
+						scrollOffsetRef.current -
+						LIST_CONTENT_PADDING;
+					const calculatedIndex = Math.floor(
+						relativeY / rowHeightRef.current,
 					);
-					if (targetIndex === store.ui.selectedIndex) {
-						skipNextSelectionScrollRef.current = null;
-					} else {
-						skipNextSelectionScrollRef.current = targetIndex;
-						store.ui.setSelectedIndex(targetIndex);
+					if (calculatedIndex >= 0 && calculatedIndex < data.length) {
+						targetIndex = calculatedIndex;
 					}
+				}
+
+				if (targetIndex === store.ui.selectedIndex) {
+					skipNextSelectionScrollRef.current = null;
+				} else {
+					skipNextSelectionScrollRef.current = targetIndex;
+					store.ui.setSelectedIndex(targetIndex);
 				}
 
 				if (data[targetIndex]) {
@@ -260,7 +277,13 @@ export const ClipboardWidget: FC<Props> = observer(() => {
 				<MainInput placeholder="Search Pasteboard..." showBackButton />
 			</View>
 			<LoadingBar />
-			<View className="flex-1 flex-row">
+			<View
+				className="flex-1 flex-row"
+				onLayout={(event) => {
+					const { y, height } = event.nativeEvent.layout;
+					listViewportRef.current = { top: y, height };
+				}}
+			>
 				<View className="w-64 h-full">
 					<LegendList
 						key={`${data.length}`}
@@ -282,6 +305,9 @@ export const ClipboardWidget: FC<Props> = observer(() => {
 							<RenderItem
 								item={item}
 								index={index}
+								onRowLayout={(height) => {
+									if (height > 0) rowHeightRef.current = height;
+								}}
 							/>
 						)}
 					/>
