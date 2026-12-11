@@ -126,6 +126,9 @@ export const ClipboardWidget: FC<Props> = observer(() => {
 	const selectedIndex = store.ui.selectedIndex;
 	const listRef = useRef<LegendListRef | null>(null);
 	const scrollOffsetRef = useRef<number>(0);
+	const skipNextSelectionScrollRef = useRef<number | null>(null);
+	const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
+	const [contextMenuSize, setContextMenuSize] = useState({ width: 0, height: 0 });
 
 	const [contextMenu, setContextMenu] = useState<{
 		x: number;
@@ -135,7 +138,12 @@ export const ClipboardWidget: FC<Props> = observer(() => {
 	} | null>(null);
 
 	useEffect(() => {
+		const skipIndex = skipNextSelectionScrollRef.current;
+		skipNextSelectionScrollRef.current = null;
+
 		if (data.length > 0 && selectedIndex < data.length) {
+			if (skipIndex === selectedIndex) return;
+
 			listRef.current?.scrollToIndex({
 				index: store.ui.selectedIndex,
 				viewOffset: 80,
@@ -164,8 +172,6 @@ export const ClipboardWidget: FC<Props> = observer(() => {
 			"onRightClick",
 			(event: { x: number; y: number }) => {
 				const { x, y } = event;
-				const menuX = Math.max(10, Math.min(x, 420));
-				const menuY = Math.max(10, Math.min(y, 340));
 
 				let targetIndex = store.ui.selectedIndex;
 				// In Sol window:
@@ -176,14 +182,22 @@ export const ClipboardWidget: FC<Props> = observer(() => {
 					const relativeY = y - 52 + scrollOffsetRef.current;
 					const ITEM_HEIGHT = 36;
 					const calculatedIndex = Math.floor(relativeY / ITEM_HEIGHT);
-					targetIndex = Math.max(0, Math.min(data.length - 1, calculatedIndex));
-					store.ui.setSelectedIndex(targetIndex);
+					targetIndex = Math.max(
+						0,
+						Math.min(data.length - 1, calculatedIndex),
+					);
+					if (targetIndex === store.ui.selectedIndex) {
+						skipNextSelectionScrollRef.current = null;
+					} else {
+						skipNextSelectionScrollRef.current = targetIndex;
+						store.ui.setSelectedIndex(targetIndex);
+					}
 				}
 
 				if (data[targetIndex]) {
 					setContextMenu({
-						x: menuX,
-						y: menuY,
+						x,
+						y,
 						item: data[targetIndex],
 						index: targetIndex,
 					});
@@ -198,8 +212,50 @@ export const ClipboardWidget: FC<Props> = observer(() => {
 		};
 	}, [data, store.ui]);
 
+	const contextMenuPosition = contextMenu
+		? (() => {
+				const margin = 20;
+				const menuWidth = contextMenuSize.width || 220;
+				const menuHeight = contextMenuSize.height || 160;
+				if (containerSize.width === 0 || containerSize.height === 0) {
+					return { left: contextMenu.x, top: contextMenu.y };
+				}
+
+				const maxLeft = Math.max(
+					margin,
+					containerSize.width - menuWidth - margin,
+				);
+				const maxTop = Math.max(
+					margin,
+					containerSize.height - menuHeight - margin,
+				);
+				const left = Math.min(Math.max(contextMenu.x, margin), maxLeft);
+				const hasRoomBelow =
+					contextMenu.y + menuHeight <= containerSize.height - margin;
+				const top = hasRoomBelow
+					? Math.min(Math.max(contextMenu.y, margin), maxTop)
+					: Math.min(
+							Math.max(contextMenu.y - menuHeight, margin),
+							maxTop,
+						);
+
+				return { left, top };
+			})()
+		: null;
+
 	return (
-		<View className="flex-1 relative">
+		<View
+			className="flex-1 relative"
+			onLayout={(event) => {
+				const { width, height } = event.nativeEvent.layout;
+				setContainerSize((previous) =>
+					Math.abs(previous.width - width) < 0.5 &&
+					Math.abs(previous.height - height) < 0.5
+						? previous
+						: { width, height },
+				);
+			}}
+		>
 			<View className="flex-row px-3">
 				<MainInput placeholder="Search Pasteboard..." showBackButton />
 			</View>
@@ -294,14 +350,23 @@ export const ClipboardWidget: FC<Props> = observer(() => {
 							<View
 								style={{
 									position: "absolute",
-									left: contextMenu.x,
-									top: contextMenu.y,
+									left: contextMenuPosition?.left ?? contextMenu.x,
+									top: contextMenuPosition?.top ?? contextMenu.y,
 									minWidth: 200,
 									shadowColor: "#000",
 									shadowOffset: { width: 0, height: 8 },
 									shadowOpacity: 0.35,
 									shadowRadius: 16,
 									elevation: 10,
+								}}
+								onLayout={(event) => {
+									const { width, height } = event.nativeEvent.layout;
+									setContextMenuSize((previous) =>
+										Math.abs(previous.width - width) < 0.5 &&
+										Math.abs(previous.height - height) < 0.5
+											? previous
+											: { width, height },
+									);
 								}}
 								className="bg-neutral-100 dark:bg-[#252528] rounded-xl border border-neutral-300 dark:border-neutral-700 p-1.5 gap-1"
 							>

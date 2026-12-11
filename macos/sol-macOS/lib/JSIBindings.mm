@@ -67,6 +67,17 @@ void install(jsi::Runtime &rt,
     return {};
   });
 
+  auto getMainWindowResizeState = HOSTFN("getMainWindowResizeState", []) {
+    NSDictionary *state = [[PanelManager shared] getMainWindowResizeState];
+    jsi::Object result(rt);
+    result.setProperty(rt, "width", jsi::Value([state[@"width"] doubleValue]));
+    result.setProperty(rt, "height", jsi::Value([state[@"height"] doubleValue]));
+    result.setProperty(
+        rt, "minimumHeight", jsi::Value([state[@"minimumHeight"] doubleValue]));
+    result.setProperty(rt, "isManual", jsi::Value([state[@"isManual"] boolValue]));
+    return result;
+  });
+
   auto resetWindowSize = HOSTFN("resetWindowSize", []) {
     dispatch_async(dispatch_get_main_queue(), ^{
       PanelManager *panelManager = [PanelManager shared];
@@ -783,6 +794,8 @@ void install(jsi::Runtime &rt,
   jsi::Object module = jsi::Object(rt);
 
   module.setProperty(rt, "setHeight", std::move(setHeight));
+  module.setProperty(
+      rt, "getMainWindowResizeState", std::move(getMainWindowResizeState));
   module.setProperty(rt, "resetWindowSize", std::move(resetWindowSize));
   module.setProperty(rt, "hideWindow", std::move(hideWindow));
   module.setProperty(rt, "showWindow", std::move(showWindow));

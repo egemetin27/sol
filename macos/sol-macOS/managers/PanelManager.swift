@@ -11,10 +11,25 @@ enum PreferredScreen {
   private let mainWindow: Panel = Panel(contentRect: .zero)
   private var rootView: NSView?
   private let screenDetector = ScreenDetector()
+  private let windowWidthKey = "mainWindowWidth"
+  private let windowHeightKey = "mainWindowHeight"
+  private let windowMinimumHeightKey = "mainWindowMinimumHeight"
+  private var hasManualSize = false
+  private var manualMinimumHeight: CGFloat = 0
+  private var liveResizeStartSize: NSSize?
 
   @objc static public let shared = PanelManager()
 
+  override init() {
+    super.init()
+    mainWindow.panelManager = self
+    mainWindow.minSize = NSSize(width: baseSize.width, height: 0)
+    restoreManualSize()
+  }
+
   public func setRootView(_ rootView: NSView) {
+    rootView.frame = mainWindow.contentView!.bounds
+    rootView.autoresizingMask = [.width, .height]
     mainWindow.contentView!.addSubview(rootView)
     self.rootView = rootView
   }
@@ -27,8 +42,9 @@ enum PreferredScreen {
     }
 
     let yOffset = screen.visibleFrame.height * 0.3
-    let x = screen.visibleFrame.midX - baseSize.width / 2
-    let y = screen.visibleFrame.midY - mainWindow.frame.height + yOffset
+    let windowSize = mainWindow.frame.size
+    let x = screen.visibleFrame.midX - windowSize.width / 2
+    let y = screen.visibleFrame.midY - windowSize.height + yOffset
     mainWindow.setFrameOrigin(NSPoint(x: floor(x), y: floor(y)))
 
     mainWindow.setIsVisible(true)
@@ -45,14 +61,24 @@ enum PreferredScreen {
   }
 
   @objc func resetSize() {
+    clearSavedManualSize()
+    hasManualSize = false
+    manualMinimumHeight = 0
+    liveResizeStartSize = nil
+    mainWindow.minSize = NSSize(width: baseSize.width, height: 0)
+
     let origin = CGPoint(x: 0, y: 0)
     let size = baseSize
     let frame = NSRect(origin: origin, size: size)
     mainWindow.setFrame(frame, display: false)
     mainWindow.center()
+    rootView?.frame = mainWindow.contentView!.bounds
+    sendWindowSizeUpdate()
   }
 
   @objc func setHeight(_ height: Int) {
+    guard !hasManualSize else { return }
+
     var finalHeight = height
     if height == 0 {
       finalHeight = Int(baseSize.height)
@@ -74,6 +100,72 @@ enum PreferredScreen {
     self.rootView?.setFrameSize(size)
 
     self.rootView?.setFrameOrigin(NSPoint(x: 0, y: 0))
+  }
+
+  @objc func getMainWindowResizeState() -> NSDictionary {
+    // This is read synchronously by JSI from the JavaScript thread. UserDefaults
+    // provides the persisted startup state without querying AppKit off-main.
+    let defaults = UserDefaults.standard
+    let hasSavedSize =
+      defaults.object(forKey: windowWidthKey) != nil
+      && defaults.object(forKey: windowHeightKey) != nil
+      && defaults.object(forKey: windowMinimumHeightKey) != nil
+    let width = defaults.object(forKey: windowWidthKey) != nil
+      ? defaults.double(forKey: windowWidthKey) : Double(baseSize.width)
+    let height = defaults.object(forKey: windowHeightKey) != nil
+      ? defaults.double(forKey: windowHeightKey) : Double(baseSize.height)
+
+    return [
+      "width": width,
+      "height": height,
+      "minimumHeight": defaults.double(forKey: windowMinimumHeightKey),
+      "isManual": hasSavedSize,
+    ] as NSDictionary
+  }
+
+  func windowWillStartLiveResize() {
+    liveResizeStartSize = mainWindow.frame.size
+
+    if !hasManualSize {
+      manualMinimumHeight = mainWindow.frame.height
+      mainWindow.minSize = NSSize(
+        width: baseSize.width,
+        height: manualMinimumHeight
+      )
+      hasManualSize = true
+    }
+
+    sendWindowSizeUpdate()
+  }
+
+  func windowDidResize() {
+    guard liveResizeStartSize != nil else { return }
+    sendWindowSizeUpdate()
+  }
+
+  func windowDidEndLiveResize() {
+    guard let startSize = liveResizeStartSize else { return }
+    liveResizeStartSize = nil
+
+    let currentSize = mainWindow.frame.size
+    let didChangeSize =
+      abs(currentSize.width - startSize.width) > 0.5
+      || abs(currentSize.height - startSize.height) > 0.5
+
+    if didChangeSize {
+      hasManualSize = true
+      saveManualSize()
+    } else if manualMinimumHeight > 0,
+      UserDefaults.standard.object(forKey: windowWidthKey) == nil
+    {
+      // A first resize gesture that did not change the frame should not turn
+      // the panel's automatic sizing off.
+      hasManualSize = false
+      manualMinimumHeight = 0
+      mainWindow.minSize = NSSize(width: baseSize.width, height: 0)
+    }
+
+    sendWindowSizeUpdate()
   }
 
   @objc func setRelativeSize(_ proportion: Double) {
@@ -121,6 +213,76 @@ enum PreferredScreen {
     let usableScreens = screenDetector.detectScreens(
       containing: AccessibilityElement.frontmostWindowRect())
     return usableScreens?.currentScreen ?? getScreenWithMouse() ?? NSScreen.screens.first
+  }
+
+  private func restoreManualSize() {
+    let defaults = UserDefaults.standard
+    let hasWidth = defaults.object(forKey: windowWidthKey) != nil
+    let hasHeight = defaults.object(forKey: windowHeightKey) != nil
+    let hasMinimumHeight = defaults.object(forKey: windowMinimumHeightKey) != nil
+    guard hasWidth && hasHeight && hasMinimumHeight else {
+      if hasWidth || hasHeight || hasMinimumHeight {
+        clearSavedManualSize()
+      }
+      return
+    }
+
+    let savedMinimumHeight = CGFloat(defaults.double(forKey: windowMinimumHeightKey))
+    let savedWidth = CGFloat(defaults.double(forKey: windowWidthKey))
+    let savedHeight = CGFloat(defaults.double(forKey: windowHeightKey))
+    guard
+      savedWidth >= baseSize.width,
+      savedHeight > 0,
+      savedMinimumHeight > 0
+    else {
+      clearSavedManualSize()
+      return
+    }
+
+    let preferredScreen = getPreferredScreen() ?? NSScreen.main ?? NSScreen.screens.first
+    let screenSize = preferredScreen?.visibleFrame.size
+    let maximumWidth = max(baseSize.width, screenSize?.width ?? savedWidth)
+    let maximumHeight = max(1, screenSize?.height ?? savedHeight)
+    let minimumHeight = min(savedMinimumHeight, maximumHeight)
+    let width = min(savedWidth, maximumWidth)
+    let height = min(max(savedHeight, minimumHeight), maximumHeight)
+
+    hasManualSize = true
+    manualMinimumHeight = minimumHeight
+    mainWindow.minSize = NSSize(width: baseSize.width, height: minimumHeight)
+    mainWindow.setFrame(
+      NSRect(
+        origin: mainWindow.frame.origin,
+        size: NSSize(width: width, height: height)
+      ),
+      display: false
+    )
+    defaults.set(Double(width), forKey: windowWidthKey)
+    defaults.set(Double(height), forKey: windowHeightKey)
+  }
+
+  private func saveManualSize() {
+    let defaults = UserDefaults.standard
+    defaults.set(Double(mainWindow.frame.width), forKey: windowWidthKey)
+    defaults.set(Double(mainWindow.frame.height), forKey: windowHeightKey)
+    defaults.set(Double(manualMinimumHeight), forKey: windowMinimumHeightKey)
+  }
+
+  private func clearSavedManualSize() {
+    let defaults = UserDefaults.standard
+    defaults.removeObject(forKey: windowWidthKey)
+    defaults.removeObject(forKey: windowHeightKey)
+    defaults.removeObject(forKey: windowMinimumHeightKey)
+  }
+
+  private func sendWindowSizeUpdate() {
+    let size = rootView?.frame.size ?? mainWindow.frame.size
+    SolEmitter.sharedInstance.mainWindowResized(
+      width: size.width,
+      height: size.height,
+      minimumHeight: manualMinimumHeight,
+      isManual: hasManualSize
+    )
   }
 
 }

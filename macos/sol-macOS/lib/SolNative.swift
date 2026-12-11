@@ -59,6 +59,7 @@ class SolNative: RCTEventEmitter {
       "hotkey",
       "applicationsChanged",
       "onRightClick",
+      "onMainWindowResize",
     ]
   }
 

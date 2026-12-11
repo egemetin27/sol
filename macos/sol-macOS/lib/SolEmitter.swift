@@ -94,4 +94,20 @@ class SolEmitter {
         "y": Double(y),
       ])
   }
+
+  func mainWindowResized(
+    width: CGFloat,
+    height: CGFloat,
+    minimumHeight: CGFloat,
+    isManual: Bool
+  ) {
+    dispatch(
+      name: "onMainWindowResize",
+      body: [
+        "width": Double(width),
+        "height": Double(height),
+        "minimumHeight": Double(minimumHeight),
+        "isManual": isManual,
+      ])
+  }
 }

@@ -2,7 +2,8 @@ import clsx from 'clsx'
 import {FullCalendar} from 'components/FullCalendar'
 import {PermissionsBar} from 'components/PermissionsBar'
 import {observer} from 'mobx-react-lite'
-import {Text, TouchableOpacity, View} from 'react-native'
+import {cloneElement} from 'react'
+import {Text, TouchableOpacity, View, type ViewStyle} from 'react-native'
 import {useStore} from 'store'
 import {Widget} from 'stores/ui.store'
 import {ClipboardWidget} from 'widgets/clipboard.widget'
@@ -21,6 +22,13 @@ export const RootContainer = observer(() => {
   const widget = store.ui.focusedWidget
   const calendarVisible =
     store.ui.calendarEnabled || store.ui.calendarTemporarilyVisible
+  const manualSize = store.ui.manualWindowSize
+  const manualWindowStyle: ViewStyle | undefined = manualSize
+    ? {
+        width: manualSize.width,
+        height: manualSize.height,
+      }
+    : undefined
 
   let subWindow = (
     <View
@@ -108,9 +116,13 @@ export const RootContainer = observer(() => {
     )
   }
 
+  subWindow = cloneElement(subWindow, {style: manualWindowStyle})
+
   return (
-    <View>
-      <View onLayout={store.ui.setWindowHeight}>{subWindow}</View>
+    <View style={manualWindowStyle}>
+      <View style={manualWindowStyle} onLayout={store.ui.setWindowHeight}>
+        {subWindow}
+      </View>
       {store.ui.confirmDialogShown && (
         <View className="absolute bottom-0 top-0 left-0 right-0 bg-black/50 items-center justify-center">
           <View className="bg-white dark:bg-neutral-800 p-6 gap-1 rounded-xl border border-color">

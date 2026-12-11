@@ -58,6 +58,7 @@ let onHideListener: EmitterSubscription | undefined;
 let onFileSearchListener: EmitterSubscription | undefined;
 let onHotkeyListener: EmitterSubscription | undefined;
 let onAppsChangedListener: EmitterSubscription | undefined;
+let onMainWindowResizeListener: EmitterSubscription | undefined;
 let appareanceListener: NativeEventSubscription | undefined;
 let restartTimer: number | undefined;
 // How long the appearance must stay put before Sol restarts to pick it up.
@@ -66,6 +67,12 @@ const RESTART_AFTER_MS = 1000;
 const startedDark = Appearance.getColorScheme() === "dark";
 let bookmarksDisposer: IReactionDisposer | undefined;
 let configDisposer: IReactionDisposer | undefined;
+
+type ManualWindowSize = {
+	width: number;
+	height: number;
+	minimumHeight: number;
+};
 
 export enum Widget {
 	ONBOARDING = "ONBOARDING",
@@ -156,6 +163,7 @@ type RankedItem = Item & {
 };
 
 export const createUIStore = (root: IRootStore) => {
+	const initialWindowResizeState = solNative.getMainWindowResizeState();
 	// Guards against spurious writes during hydrate/reload
 	let isHydrating = false;
 
@@ -468,6 +476,13 @@ export const createUIStore = (root: IRootStore) => {
 		hasFullDiskAccess: false,
 		bookmarks: [] as Item[],
 		mediaKeyForwardingEnabled: true,
+		manualWindowSize: (initialWindowResizeState.isManual
+			? {
+					width: initialWindowResizeState.width,
+					height: initialWindowResizeState.height,
+					minimumHeight: initialWindowResizeState.minimumHeight,
+				}
+			: null) as ManualWindowSize | null,
 		targetHeight: 64,
 		isDarkMode: Appearance.getColorScheme() === "dark",
 		history: [] as string[],
@@ -928,6 +943,7 @@ export const createUIStore = (root: IRootStore) => {
 			onFileSearchListener?.remove();
 			onHotkeyListener?.remove();
 			onAppsChangedListener?.remove();
+			onMainWindowResizeListener?.remove();
 			appareanceListener?.remove();
 			if (restartTimer !== undefined) clearTimeout(restartTimer);
 			bookmarksDisposer?.();
@@ -1399,6 +1415,35 @@ export const createUIStore = (root: IRootStore) => {
 	onShowListener = solNative.addListener("onShow", store.onShow);
 	onHideListener = solNative.addListener("onHide", store.onHide);
 	onHotkeyListener = solNative.addListener("hotkey", store.onHotKey);
+	onMainWindowResizeListener = solNative.addListener(
+		"onMainWindowResize",
+		(event: ManualWindowSize & { isManual: boolean }) => {
+			runInAction(() => {
+				if (!event.isManual) {
+					if (store.manualWindowSize !== null) {
+						store.manualWindowSize = null;
+					}
+					return;
+				}
+
+				const currentSize = store.manualWindowSize;
+				if (
+					currentSize &&
+					currentSize.width === event.width &&
+					currentSize.height === event.height &&
+					currentSize.minimumHeight === event.minimumHeight
+				) {
+					return;
+				}
+
+				store.manualWindowSize = {
+					width: event.width,
+					height: event.height,
+					minimumHeight: event.minimumHeight,
+				};
+			});
+		},
+	);
 	// onAppsChangedListener = solNative.addListener(
 	// 	"applicationsChanged",
 	// 	store.applicationsChanged,
