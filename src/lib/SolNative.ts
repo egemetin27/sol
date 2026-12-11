@@ -51,6 +51,7 @@ class SolNative extends NativeEventEmitter {
 	checkForUpdates: () => void;
 	setWindowRelativeSize: (relativeSize: number) => void;
 	getMainWindowResizeState: typeof global.__SolProxy.getMainWindowResizeState;
+	setManualWindowSizeActive: typeof global.__SolProxy.setManualWindowSizeActive;
 	resetWindowSize: typeof global.__SolProxy.resetWindowSize;
 	setWindowHeight: typeof global.__SolProxy.setHeight;
 	openFinderAt: (path: string) => void;
@@ -164,6 +165,8 @@ class SolNative extends NativeEventEmitter {
 		this.turnOffEnterListener = module.turnOffEnterListener;
 		this.setWindowRelativeSize = module.setWindowRelativeSize;
 		this.getMainWindowResizeState = global.__SolProxy.getMainWindowResizeState;
+		this.setManualWindowSizeActive =
+			global.__SolProxy.setManualWindowSizeActive;
 		this.setWindowHeight = module.setWindowHeight;
 		this.openFinderAt = module.openFinderAt;
 		this.resizeTopLeft = module.resizeTopLeft;

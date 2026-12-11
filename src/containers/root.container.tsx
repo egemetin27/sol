@@ -1,8 +1,9 @@
 import clsx from 'clsx'
 import {FullCalendar} from 'components/FullCalendar'
 import {PermissionsBar} from 'components/PermissionsBar'
+import {solNative} from 'lib/SolNative'
 import {observer} from 'mobx-react-lite'
-import {cloneElement} from 'react'
+import {cloneElement, useLayoutEffect} from 'react'
 import {Text, TouchableOpacity, View, type ViewStyle} from 'react-native'
 import {useStore} from 'store'
 import {Widget} from 'stores/ui.store'
@@ -22,7 +23,11 @@ export const RootContainer = observer(() => {
   const widget = store.ui.focusedWidget
   const calendarVisible =
     store.ui.calendarEnabled || store.ui.calendarTemporarilyVisible
-  const manualSize = store.ui.manualWindowSize
+  const searchExpanded =
+    !!store.ui.query ||
+    (calendarVisible && store.calendar.events.length > 0)
+  const usesManualWindowSize = widget !== Widget.SEARCH || searchExpanded
+  const manualSize = usesManualWindowSize ? store.ui.manualWindowSize : null
   const manualWindowStyle: ViewStyle | undefined = manualSize
     ? {
         width: manualSize.width,
@@ -30,12 +35,15 @@ export const RootContainer = observer(() => {
       }
     : undefined
 
+  useLayoutEffect(() => {
+    solNative.setManualWindowSizeActive(usesManualWindowSize)
+  }, [usesManualWindowSize])
+
   let subWindow = (
     <View
       className={clsx('dark:bg-gray-900/10', {
         fullWindow:
-          !!store.ui.query ||
-          (calendarVisible && store.calendar.events.length > 0),
+          searchExpanded,
       })}>
       <SearchWidget />
 

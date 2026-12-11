@@ -15,6 +15,7 @@ enum PreferredScreen {
   private let windowHeightKey = "mainWindowHeight"
   private let windowMinimumHeightKey = "mainWindowMinimumHeight"
   private var hasManualSize = false
+  private var manualWindowSizeActive = false
   private var manualMinimumHeight: CGFloat = 0
   private var liveResizeStartSize: NSSize?
 
@@ -77,29 +78,62 @@ enum PreferredScreen {
   }
 
   @objc func setHeight(_ height: Int) {
-    guard !hasManualSize else { return }
+    guard !(hasManualSize && manualWindowSizeActive) else { return }
 
     var finalHeight = height
     if height == 0 {
       finalHeight = Int(baseSize.height)
     }
 
-    let size = NSSize(width: Int(baseSize.width), height: finalHeight)
+    let size = NSSize(width: baseSize.width, height: CGFloat(finalHeight))
     // Keep layout updates on the displayed panel's screen. Re-evaluating the
     // cursor here can mix an old X coordinate with another display's Y.
     guard let screen = (mainWindow.isVisible ? mainWindow.screen : nil)
       ?? getPreferredScreen() else { return }
 
+    mainWindow.minSize = NSSize(width: baseSize.width, height: 0)
+
     let yOffset = screen.visibleFrame.height * 0.3
     let y = screen.visibleFrame.midY - CGFloat(finalHeight) + yOffset
 
     let frame = NSRect(
-      x: mainWindow.frame.minX, y: y, width: baseSize.width, height: CGFloat(finalHeight))
+      x: mainWindow.frame.minX,
+      y: y,
+      width: baseSize.width,
+      height: CGFloat(finalHeight)
+    )
     self.mainWindow.setFrame(frame, display: true)
 
     self.rootView?.setFrameSize(size)
 
     self.rootView?.setFrameOrigin(NSPoint(x: 0, y: 0))
+  }
+
+  @objc func setManualWindowSizeActive(_ active: Bool) {
+    guard manualWindowSizeActive != active else { return }
+    manualWindowSizeActive = active
+
+    if active {
+      if hasManualSize {
+        restoreManualSize()
+      } else {
+        mainWindow.minSize = NSSize(width: baseSize.width, height: 0)
+      }
+      return
+    }
+
+    mainWindow.minSize = NSSize(width: baseSize.width, height: 0)
+    let frame = mainWindow.frame
+    guard abs(frame.width - baseSize.width) > 0.5 else { return }
+    mainWindow.setFrame(
+      NSRect(
+        x: frame.minX,
+        y: frame.minY,
+        width: baseSize.width,
+        height: frame.height
+      ),
+      display: false
+    )
   }
 
   @objc func getMainWindowResizeState() -> NSDictionary {
@@ -248,6 +282,7 @@ enum PreferredScreen {
     let height = min(max(savedHeight, minimumHeight), maximumHeight)
 
     hasManualSize = true
+    manualWindowSizeActive = true
     manualMinimumHeight = minimumHeight
     mainWindow.minSize = NSSize(width: baseSize.width, height: minimumHeight)
     mainWindow.setFrame(
